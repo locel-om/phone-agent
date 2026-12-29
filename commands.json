@@ -1,4 +1,4 @@
 [
- {"id": "go-home-2", "action": "adb", "args": {"cmd": "input keyevent KEYCODE_HOME"}},
- {"id": "ui-home-2", "action": "ui", "args": {}}
+ {"id": "top-activity-2", "action": "adb", "args": {"cmd": "dumpsys activity activities | grep -E 'ResumedActivity' | head -3"}},
+ {"id": "ui-home-3", "action": "ui", "args": {}}
 ]
