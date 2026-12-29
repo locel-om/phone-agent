@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""phone-agent — runs on the phone (Termux).
+"""phone-agent — runs on the phone (Termux) as a loop.
 
-Reads commands from commands.json next to this file, runs one of a small
-whitelist of safe actions, and writes the answer to a result file.
-Results go to /sdcard/Download/pally-agent/<id>.json so they can be sent on.
+Every POLL seconds it pulls commands.json from the repo, runs any new
+whitelisted action, saves the answer locally and posts it to the ntfy topic
+so Pally can read it.
 
 Nothing is ever deleted unless the command itself says dry_run = false.
 """
@@ -13,13 +13,19 @@ import os
 import subprocess
 import time
 import traceback
+import urllib.request
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent
 CMDS = REPO / "commands.json"
+STATE = REPO / "state.json"
 RESULTS = Path("/storage/emulated/0/Download/pally-agent")
 
+TOPIC = "pally-om-7f3k9qz2xv"
+NTFY = "https://ntfy.sh/" + TOPIC
+
 ROOT = "/storage/emulated/0"
+POLL_SECONDS = 30
 MAX_ENTRIES = 80
 
 
@@ -29,6 +35,14 @@ def sh(args, timeout=1800):
         return (p.stdout or "").strip()
     except Exception as e:
         return "ERR:" + str(e)
+
+
+def git(*args):
+    return sh(["git"] + list(args), timeout=120)
+
+
+def pull():
+    git("-c", "core.askPass=true", "pull", "--ff-only", "origin", "main")
 
 
 def human(n):
@@ -159,16 +173,39 @@ def load(path, default):
         return default
 
 
-def run_all():
+def post(rec):
+    """Send one result record to the ntfy topic (JSON body, no auth)."""
+    body = json.dumps(rec, ensure_ascii=False).encode("utf-8")
+    for _ in range(2):
+        try:
+            req = urllib.request.Request(
+                NTFY,
+                data=body,
+                headers={"Content-Type": "application/json", "Markdown": "no",
+                         "X-Title": rec.get("id", "result")},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=30) as r:
+                r.read()
+            return True
+        except Exception:
+            time.sleep(3)
+    return False
+
+
+def run_new_commands():
+    pull()
     cmds = load(CMDS, [])
     if not isinstance(cmds, list):
-        print("commands.json is not a list")
         return
+    state = load(STATE, {"done": []})
+    done = set(state.get("done", []))
     RESULTS.mkdir(parents=True, exist_ok=True)
 
+    changed = False
     for c in cmds:
         cid = str(c.get("id") or "").strip()
-        if not cid:
+        if not cid or cid in done:
             continue
         action = c.get("action")
         fn = ACTIONS.get(action)
@@ -187,13 +224,29 @@ def run_all():
             "finished": time.strftime("%Y-%m-%dT%H:%M:%S"),
             "result": res,
         }
-        target = RESULTS / (cid + ".json")
-        target.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
-        print("done ->", target, flush=True)
+        (RESULTS / (cid + ".json")).write_text(
+            json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+        ok = post(out)
+        print("done", cid, action, "posted" if ok else "POST FAILED", flush=True)
+        done.add(cid)
+        changed = True
 
-    print("all done. files in:", RESULTS, flush=True)
+    if changed:
+        state["done"] = sorted(done)
+        STATE.write_text(json.dumps(state, indent=1), encoding="utf-8")
+
+
+def main():
+    print("phone-agent loop. storage root:", ROOT, "topic:", TOPIC, flush=True)
+    while True:
+        try:
+            run_new_commands()
+        except KeyboardInterrupt:
+            raise
+        except Exception:
+            traceback.print_exc()
+        time.sleep(POLL_SECONDS)
 
 
 if __name__ == "__main__":
-    print("storage root:", ROOT, flush=True)
-    run_all()
+    main()
