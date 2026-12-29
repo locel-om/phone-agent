@@ -1,12 +1,5 @@
 #!/usr/bin/env python3
-"""phone-agent — runs on the phone (Termux) as a loop.
-
-Every POLL seconds it pulls commands.json from the repo, runs any new
-whitelisted action, saves the answer locally and posts it to the ntfy topic
-so Pally can read it.
-
-Nothing is ever deleted unless the command itself says dry_run = false.
-"""
+"""phone-agent — runs on the phone (Termux) as a loop."""
 
 import json
 import os
@@ -25,7 +18,7 @@ TOPIC = "pally-om-7f3k9qz2xv"
 NTFY = "https://ntfy.sh/" + TOPIC
 
 ROOT = "/storage/emulated/0"
-POLL_SECONDS = 30
+POLL_SECONDS = 5
 MAX_ENTRIES = 80
 RISH = "/data/local/tmp/rish/rish"
 
