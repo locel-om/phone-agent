@@ -16,9 +16,10 @@ RESULTS = Path("/storage/emulated/0/Download/pally-agent")
 
 TOPIC = "pally-om-7f3k9qz2xv"
 NTFY = "https://ntfy.sh/" + TOPIC
+CMDS_URL = "https://raw.githubusercontent.com/locel-om/phone-agent/main/commands.json"
 
 ROOT = "/storage/emulated/0"
-POLL_SECONDS = 5
+POLL_SECONDS = 2
 MAX_ENTRIES = 80
 RISH = "/data/local/tmp/rish/rish"
 
@@ -35,12 +36,17 @@ def sh(args, timeout=1800, env=None):
         return "ERR:" + str(ex)
 
 
-def git(*args):
-    return sh(["git"] + list(args), timeout=120)
-
-
-def pull():
-    git("-c", "core.askPass=true", "pull", "--ff-only", "origin", "main")
+def fetch_commands():
+    try:
+        url = CMDS_URL + "?t=" + str(int(time.time()))
+        req = urllib.request.Request(url, headers={"Cache-Control": "no-cache"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except Exception:
+        try:
+            return json.loads(CMDS.read_text(encoding="utf-8"))
+        except Exception:
+            return []
 
 
 def human(n):
@@ -216,8 +222,7 @@ def post(rec):
 
 
 def run_new_commands():
-    pull()
-    cmds = load(CMDS, [])
+    cmds = fetch_commands()
     if not isinstance(cmds, list):
         return
     state = load(STATE, {"done": []})
