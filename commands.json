@@ -1,0 +1,10 @@
+[
+ {
+  "id": "scan-1",
+  "action": "scan",
+  "args": {
+   "root": "/storage/emulated/0",
+   "limit": 60
+  }
+ }
+]
