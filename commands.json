@@ -1,3 +1,4 @@
 [
- {"id": "torch-off-2", "action": "adb", "args": {"cmd": "cmd statusbar expand-settings; sleep 2; uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1; grep -oE '<node[^>]*content-desc=\"Flashlight\"[^>]*>' /data/local/tmp/ui.xml"}}
+ {"id": "open-chatgpt", "action": "adb", "args": {"cmd": "am start -n com.openai.chatgpt/.MainActivity"}},
+ {"id": "shot-3", "action": "shot", "args": {}}
 ]
