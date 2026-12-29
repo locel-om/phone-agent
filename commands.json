@@ -1,10 +1,9 @@
 [
- {
-  "id": "scan-1",
-  "action": "scan",
-  "args": {
-   "root": "/storage/emulated/0",
-   "limit": 60
-  }
- }
+ {"id": "scan-dcim", "action": "scan", "args": {"root": "/storage/emulated/0/DCIM", "limit": 40}},
+ {"id": "scan-download", "action": "scan", "args": {"root": "/storage/emulated/0/Download", "limit": 40}},
+ {"id": "scan-snaptube", "action": "scan", "args": {"root": "/storage/emulated/0/snaptube", "limit": 40}},
+ {"id": "scan-android", "action": "scan", "args": {"root": "/storage/emulated/0/Android", "limit": 40}},
+ {"id": "scan-movies", "action": "scan", "args": {"root": "/storage/emulated/0/Movies", "limit": 40}},
+ {"id": "scan-pictures", "action": "scan", "args": {"root": "/storage/emulated/0/Pictures", "limit": 40}},
+ {"id": "largest-top", "action": "largest", "args": {"root": "/storage/emulated/0", "min_mb": 50, "limit": 60}}
 ]
