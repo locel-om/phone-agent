@@ -35,7 +35,8 @@ def sh(args, timeout=1800, env=None):
         e = dict(os.environ)
         if env:
             e.update(env)
-        p = subprocess.run(args, capture_output=True, text=True, timeout=timeout, env=e)
+        p = subprocess.run(args, capture_output=True, text=True, errors="replace",
+                           timeout=timeout, env=e)
         return ((p.stdout or "") + (p.stderr or "")).strip()
     except Exception as ex:
         return "ERR:" + str(ex)
@@ -163,7 +164,6 @@ def act_delete(args):
 
 
 def act_adb(args):
-    """One adb shell command through Shizuku (rish)."""
     cmd = str(args.get("cmd") or "").strip()
     if not cmd:
         return {"error": "no cmd"}
@@ -173,8 +173,8 @@ def act_adb(args):
 
 
 def act_ui(args):
-    """Dump the current screen's text and tappable elements via uiautomator."""
-    dump = sh(["sh", RISH, "-c", "uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1; cat /data/local/tmp/ui.xml"],
+    dump = sh(["sh", RISH, "-c",
+               "uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1; cat /data/local/tmp/ui.xml"],
               timeout=120, env={"RISH_APPLICATION_ID": "com.termux"})
     if "<hierarchy" not in dump:
         return {"error": "no dump", "out": dump[-500:]}
