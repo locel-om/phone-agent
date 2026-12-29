@@ -179,6 +179,26 @@ def act_ui(args):
     return {"count": len(out), "items": out[:150]}
 
 
+def act_shot(args):
+    """Take a screenshot and upload it to the topic so Pally can see it."""
+    target = RESULTS / "shot.png"
+    sh(["sh", RISH, "-c", "screencap -p /sdcard/Download/pally-agent/shot.png"],
+       timeout=60, env={"RISH_APPLICATION_ID": "com.termux"})
+    try:
+        data = target.read_bytes()
+    except Exception as e:
+        return {"error": "no screenshot: %s" % e}
+    try:
+        req = urllib.request.Request(
+            NTFY, data=data, method="PUT",
+            headers={"Filename": "shot.png", "X-Title": "shot"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            r.read()
+    except Exception as e:
+        return {"error": "upload failed: %s" % e, "size": len(data)}
+    return {"ok": True, "size": len(data)}
+
+
 ACTIONS = {
     "scan": act_scan,
     "largest": act_largest,
@@ -186,6 +206,7 @@ ACTIONS = {
     "delete": act_delete,
     "adb": act_adb,
     "ui": act_ui,
+    "shot": act_shot,
 }
 
 
