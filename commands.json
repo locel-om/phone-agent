@@ -1,5 +1,4 @@
 [
- {"id": "adb-fb-packages", "action": "adb", "args": {"cmd": "pm list packages | grep -i -E 'facebook|katana'"}},
- {"id": "adb-top-activity", "action": "adb", "args": {"cmd": "dumpsys activity activities | grep -E 'ResumedActivity|mFocusedApp' | head -5"}},
- {"id": "adb-am-start-fb", "action": "adb", "args": {"cmd": "am start -n com.facebook.katana/com.facebook.katana.LoginActivity"}}
+ {"id": "go-home", "action": "adb", "args": {"cmd": "input keyevent KEYCODE_HOME"}},
+ {"id": "ui-home-1", "action": "ui", "args": {}}
 ]
