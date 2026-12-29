@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+"""phone-agent — runs on the phone (Termux) and is driven from this repo.
+
+Pally writes commands to commands.json; this script polls, executes one of a
+small whitelist of safe actions, and writes the answer to results/<id>.json.
+
+Nothing is ever deleted unless the command itself says dry_run = false.
+"""
+
+import json
+import os
+import subprocess
+import time
+import traceback
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent
+CMDS = REPO / "commands.json"
+STATE = REPO / "state.json"
+RESULTS = REPO / "results"
+
+ROOT = "/storage/emulated/0"
+POLL_SECONDS = 30
+MAX_ENTRIES = 80
+
+
+def sh(args, timeout=1800):
+    try:
+        p = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+        return (p.stdout or "").strip()
+    except Exception as e:
+        return "ERR:" + str(e)
+
+
+def git(*args):
+    return sh(["git"] + list(args))
+
+
+def sync_pull():
+    git("pull", "--rebase", "--autostash", "origin", "main")
+
+
+def sync_push(msg):
+    git("add", "-A")
+    git("commit", "-m", msg)
+    git("push", "origin", "main")
+
+
+def human(n):
+    n = float(n or 0)
+    for unit in ["B", "KB", "MB", "GB", "TB"]:
+        if n < 1024:
+            return f"{n:.1f}{unit}"
+        n /= 1024
+    return f"{n:.1f}PB"
+
+
+def du_bytes(path):
+    out = sh(["du", "-sk", path])
+    try:
+        return int(out.split()[0]) * 1024
+    except Exception:
+        return 0
+
+
+def act_scan(args):
+    """List the entries directly inside a folder, largest first."""
+    root = args.get("root", ROOT)
+    try:
+        names = os.listdir(root)
+    except Exception as e:
+        return {"error": str(e), "root": root}
+
+    rows = []
+    for name in names:
+        p = os.path.join(root, name)
+        if os.path.isdir(p):
+            rows.append({"name": name + "/", "path": p, "size": du_bytes(p), "kind": "dir"})
+        else:
+            try:
+                rows.append({"name": name, "path": p, "size": os.path.getsize(p), "kind": "file"})
+            except Exception:
+                pass
+
+    rows.sort(key=lambda r: -r["size"])
+    top = rows[: int(args.get("limit", MAX_ENTRIES))]
+    for r in top:
+        r["human"] = human(r["size"])
+    return {"root": root, "count": len(rows), "top": top}
+
+
+def act_largest(args):
+    """The biggest single files anywhere under a folder."""
+    root = args.get("root", ROOT)
+    minimum = args.get("min_mb", 5)
+    limit = int(args.get("limit", 40))
+    out = sh(["find", root, "-type", "f", "-size", "+%dM" % int(minimum),
+              "-printf", "%s\t%p\n"], timeout=900)
+    rows = []
+    for line in out.splitlines():
+        if "\t" not in line:
+            continue
+        size, path = line.split("\t", 1)
+        try:
+            size_i = int(size)
+        except Exception:
+            continue
+        rows.append({"size": size_i, "path": path, "human": human(size_i)})
+    rows.sort(key=lambda r: -r["size"])
+    return {"count": len(rows), "top": rows[:limit]}
+
+
+def act_list_dir(args):
+    """Plain listing of one folder with sizes."""
+    root = args.get("root", ROOT)
+    try:
+        names = sorted(os.listdir(root))
+    except Exception as e:
+        return {"error": str(e), "root": root}
+    items = []
+    for name in names[:400]:
+        p = os.path.join(root, name)
+        try:
+            size = du_bytes(p) if os.path.isdir(p) else os.path.getsize(p)
+        except Exception:
+            size = 0
+        items.append({"name": name, "path": p, "size": size, "human": human(size)})
+    return {"root": root, "items": items}
+
+
+def act_delete(args):
+    """Delete the given paths — only when dry_run is explicitly false."""
+    paths = args.get("paths") or []
+    dry = args.get("dry_run", True)
+    dry = not (dry is False or dry == "false" or dry == False)
+
+    report = []
+    for p in paths:
+        p = os.path.abspath(str(p))
+        if not (p == ROOT or p.startswith(ROOT + os.sep)):
+            report.append({"path": p, "status": "refused: outside storage", "size": 0})
+            continue
+        if not os.path.exists(p):
+            report.append({"path": p, "status": "missing", "size": 0})
+            continue
+        try:
+            size = du_bytes(p) if os.path.isdir(p) else os.path.getsize(p)
+        except Exception:
+            size = 0
+        if dry:
+            report.append({"path": p, "status": "would delete", "size": size, "human": human(size)})
+            continue
+        try:
+            if os.path.isdir(p):
+                sh(["rm", "-rf", p])
+            else:
+                os.remove(p)
+            report.append({"path": p, "status": "deleted", "size": size, "human": human(size)})
+        except Exception as e:
+            report.append({"path": p, "status": "error", "error": str(e), "size": 0})
+
+    freed = sum(i.get("size", 0) for i in report if i["status"] in ("deleted", "would delete"))
+    return {"dry_run": dry, "items": report, "freed": freed, "freed_human": human(freed)}
+
+
+ACTIONS = {
+    "scan": act_scan,
+    "largest": act_largest,
+    "list_dir": act_list_dir,
+    "delete": act_delete,
+}
+
+
+def load(path, default):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return default
+
+
+def run_once():
+    sync_pull()
+    cmds = load(CMDS, [])
+    if not isinstance(cmds, list):
+        return
+    state = load(STATE, {"done": []})
+    done = set(state.get("done", []))
+    RESULTS.mkdir(exist_ok=True)
+
+    ran = False
+    for c in cmds:
+        cid = str(c.get("id") or "").strip()
+        if not cid or cid in done:
+            continue
+        action = c.get("action")
+        fn = ACTIONS.get(action)
+        if fn is None:
+            res = {"error": "unknown action: %s" % action}
+        else:
+            try:
+                res = fn(c.get("args") or {})
+            except Exception:
+                res = {"error": traceback.format_exc()}
+
+        out = {
+            "id": cid,
+            "action": action,
+            "finished": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "result": res,
+        }
+        (RESULTS / (cid + ".json")).write_text(
+            json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+        done.add(cid)
+        ran = True
+        print("done", cid, action, flush=True)
+
+    if ran:
+        state["done"] = sorted(done)
+        STATE.write_text(json.dumps(state, indent=1), encoding="utf-8")
+        sync_push("results " + time.strftime("%Y-%m-%d %H:%M"))
+
+
+def main():
+    print("phone-agent running. storage root:", ROOT, flush=True)
+    while True:
+        try:
+            run_once()
+        except KeyboardInterrupt:
+            raise
+        except Exception:
+            traceback.print_exc()
+        time.sleep(POLL_SECONDS)
+
+
+if __name__ == "__main__":
+    main()
