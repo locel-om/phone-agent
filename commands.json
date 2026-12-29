@@ -1,4 +1,4 @@
 [
- {"id": "adb-test", "action": "adb", "args": {"cmd": "id"}},
- {"id": "adb-open-fb", "action": "adb", "args": {"cmd": "monkey -p com.facebook.katana -c android.intent.category.LAUNCHER 1"}}
+ {"id": "adb-fb-packages", "action": "adb", "args": {"cmd": "pm list packages | grep -i -E 'facebook|katana'"}},
+ {"id": "adb-top-activity", "action": "adb", "args": {"cmd": "dumpsys activity activities | grep -E 'ResumedActivity|mFocusedApp' | head -5"}}
 ]
