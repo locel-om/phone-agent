@@ -1,4 +1,4 @@
 [
- {"id": "go-home", "action": "adb", "args": {"cmd": "input keyevent KEYCODE_HOME"}},
- {"id": "ui-home-1", "action": "ui", "args": {}}
+ {"id": "go-home-2", "action": "adb", "args": {"cmd": "input keyevent KEYCODE_HOME"}},
+ {"id": "ui-home-2", "action": "ui", "args": {}}
 ]
