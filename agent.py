@@ -18,7 +18,7 @@ TOPIC = "pally-om-7f3k9qz2xv"
 NTFY = "https://ntfy.sh/" + TOPIC
 
 ROOT = "/storage/emulated/0"
-POLL_SECONDS = 3
+POLL_SECONDS = 1
 MAX_ENTRIES = 80
 RISH = "/data/local/tmp/rish/rish"
 
