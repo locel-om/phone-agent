@@ -27,14 +27,18 @@ NTFY = "https://ntfy.sh/" + TOPIC
 ROOT = "/storage/emulated/0"
 POLL_SECONDS = 30
 MAX_ENTRIES = 80
+RISH = "/data/local/tmp/rish/rish"
 
 
-def sh(args, timeout=1800):
+def sh(args, timeout=1800, env=None):
     try:
-        p = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
-        return (p.stdout or "").strip()
-    except Exception as e:
-        return "ERR:" + str(e)
+        e = dict(os.environ)
+        if env:
+            e.update(env)
+        p = subprocess.run(args, capture_output=True, text=True, timeout=timeout, env=e)
+        return ((p.stdout or "") + (p.stderr or "")).strip()
+    except Exception as ex:
+        return "ERR:" + str(ex)
 
 
 def git(*args):
@@ -158,11 +162,40 @@ def act_delete(args):
     return {"dry_run": dry, "items": report, "freed": freed, "freed_human": human(freed)}
 
 
+def act_adb(args):
+    """One adb shell command through Shizuku (rish). Read-only unless the
+    command itself changes something."""
+    cmd = str(args.get("cmd") or "").strip()
+    if not cmd:
+        return {"error": "no cmd"}
+    out = sh(["sh", RISH, "-c", cmd], timeout=120,
+             env={"RISH_APPLICATION_ID": "com.termux"})
+    return {"cmd": cmd, "out": out[-4000:]}
+
+
+def act_ui(args):
+    """Dump the current screen's text and tappable elements via uiautomator."""
+    sh(["sh", RISH, "-c", "uiautomator dump /sdcard/ui.xml"], timeout=90,
+       env={"RISH_APPLICATION_ID": "com.termux"})
+    try:
+        txt = Path("/storage/emulated/0/ui.xml").read_text(encoding="utf-8", errors="replace")
+    except Exception as e:
+        return {"error": str(e)}
+    import re
+    out = []
+    for m in re.finditer(r'(?:text|content-desc)="([^"]+)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', txt):
+        label, x1, y1, x2, y2 = m.group(1), *map(int, m.groups()[1:])
+        out.append({"t": label, "x": (x1 + x2) // 2, "y": (y1 + y2) // 2})
+    return {"count": len(out), "items": out[:120]}
+
+
 ACTIONS = {
     "scan": act_scan,
     "largest": act_largest,
     "list_dir": act_list_dir,
     "delete": act_delete,
+    "adb": act_adb,
+    "ui": act_ui,
 }
 
 
