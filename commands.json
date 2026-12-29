@@ -1,3 +1,3 @@
 [
- {"id": "torch-on", "action": "adb", "args": {"cmd": "cmd statusbar expand-settings; sleep 2; input tap 891 1408; sleep 1; echo tapped"}}
+ {"id": "speed-test-1", "action": "adb", "args": {"cmd": "echo hi && date +%H:%M:%S"}}
 ]
