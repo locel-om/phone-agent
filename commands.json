@@ -1,3 +1,3 @@
 [
- {"id": "torch-3", "action": "adb", "args": {"cmd": "cmd statusbar expand-settings; sleep 2; uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1; grep -oE '<node[^>]*content-desc=\"Flashlight\"[^>]*>' /data/local/tmp/ui.xml"}}
+ {"id": "torch-on", "action": "adb", "args": {"cmd": "cmd statusbar expand-settings; sleep 2; input tap 891 1408; sleep 1; echo tapped"}}
 ]
