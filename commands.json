@@ -1,4 +1,4 @@
 [
- {"id": "top-activity-2", "action": "adb", "args": {"cmd": "dumpsys activity activities | grep -E 'ResumedActivity' | head -3"}},
- {"id": "ui-home-3", "action": "ui", "args": {}}
+ {"id": "launcher-1", "action": "adb", "args": {"cmd": "am start -a android.intent.action.MAIN -c android.intent.category.HOME"}},
+ {"id": "ui-launcher-1", "action": "ui", "args": {}}
 ]
