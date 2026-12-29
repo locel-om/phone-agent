@@ -1,4 +1,4 @@
 [
- {"id": "launcher-1", "action": "adb", "args": {"cmd": "am start -a android.intent.action.MAIN -c android.intent.category.HOME"}},
- {"id": "ui-launcher-1", "action": "ui", "args": {}}
+ {"id": "swipe-1", "action": "adb", "args": {"cmd": "input swipe 950 1200 100 1200 300"}},
+ {"id": "ui-page-2", "action": "ui", "args": {}}
 ]
