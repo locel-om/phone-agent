@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""phone-agent — runs on the phone (Termux) and is driven from this repo.
+"""phone-agent — runs on the phone (Termux).
 
-Pally writes commands to commands.json; this script polls, executes one of a
-small whitelist of safe actions, and writes the answer to results/<id>.json.
+Reads commands from commands.json next to this file, runs one of a small
+whitelist of safe actions, and writes the answer to a result file.
+Results go to /sdcard/Download/pally-agent/<id>.json so they can be sent on.
 
 Nothing is ever deleted unless the command itself says dry_run = false.
 """
@@ -16,11 +17,9 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent
 CMDS = REPO / "commands.json"
-STATE = REPO / "state.json"
-RESULTS = REPO / "results"
+RESULTS = Path("/storage/emulated/0/Download/pally-agent")
 
 ROOT = "/storage/emulated/0"
-POLL_SECONDS = 30
 MAX_ENTRIES = 80
 
 
@@ -30,20 +29,6 @@ def sh(args, timeout=1800):
         return (p.stdout or "").strip()
     except Exception as e:
         return "ERR:" + str(e)
-
-
-def git(*args):
-    return sh(["git"] + list(args))
-
-
-def sync_pull():
-    git("pull", "--rebase", "--autostash", "origin", "main")
-
-
-def sync_push(msg):
-    git("add", "-A")
-    git("commit", "-m", msg)
-    git("push", "origin", "main")
 
 
 def human(n):
@@ -64,7 +49,6 @@ def du_bytes(path):
 
 
 def act_scan(args):
-    """List the entries directly inside a folder, largest first."""
     root = args.get("root", ROOT)
     try:
         names = os.listdir(root)
@@ -90,7 +74,6 @@ def act_scan(args):
 
 
 def act_largest(args):
-    """The biggest single files anywhere under a folder."""
     root = args.get("root", ROOT)
     minimum = args.get("min_mb", 5)
     limit = int(args.get("limit", 40))
@@ -111,7 +94,6 @@ def act_largest(args):
 
 
 def act_list_dir(args):
-    """Plain listing of one folder with sizes."""
     root = args.get("root", ROOT)
     try:
         names = sorted(os.listdir(root))
@@ -129,10 +111,9 @@ def act_list_dir(args):
 
 
 def act_delete(args):
-    """Delete the given paths — only when dry_run is explicitly false."""
     paths = args.get("paths") or []
     dry = args.get("dry_run", True)
-    dry = not (dry is False or dry == "false" or dry == False)
+    dry = not (dry is False or dry == "false" or dry is False)
 
     report = []
     for p in paths:
@@ -178,25 +159,23 @@ def load(path, default):
         return default
 
 
-def run_once():
-    sync_pull()
+def run_all():
     cmds = load(CMDS, [])
     if not isinstance(cmds, list):
+        print("commands.json is not a list")
         return
-    state = load(STATE, {"done": []})
-    done = set(state.get("done", []))
-    RESULTS.mkdir(exist_ok=True)
+    RESULTS.mkdir(parents=True, exist_ok=True)
 
-    ran = False
     for c in cmds:
         cid = str(c.get("id") or "").strip()
-        if not cid or cid in done:
+        if not cid:
             continue
         action = c.get("action")
         fn = ACTIONS.get(action)
         if fn is None:
             res = {"error": "unknown action: %s" % action}
         else:
+            print("running", cid, action, flush=True)
             try:
                 res = fn(c.get("args") or {})
             except Exception:
@@ -208,29 +187,13 @@ def run_once():
             "finished": time.strftime("%Y-%m-%dT%H:%M:%S"),
             "result": res,
         }
-        (RESULTS / (cid + ".json")).write_text(
-            json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
-        done.add(cid)
-        ran = True
-        print("done", cid, action, flush=True)
+        target = RESULTS / (cid + ".json")
+        target.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+        print("done ->", target, flush=True)
 
-    if ran:
-        state["done"] = sorted(done)
-        STATE.write_text(json.dumps(state, indent=1), encoding="utf-8")
-        sync_push("results " + time.strftime("%Y-%m-%d %H:%M"))
-
-
-def main():
-    print("phone-agent running. storage root:", ROOT, flush=True)
-    while True:
-        try:
-            run_once()
-        except KeyboardInterrupt:
-            raise
-        except Exception:
-            traceback.print_exc()
-        time.sleep(POLL_SECONDS)
+    print("all done. files in:", RESULTS, flush=True)
 
 
 if __name__ == "__main__":
-    main()
+    print("storage root:", ROOT, flush=True)
+    run_all()
