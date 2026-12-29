@@ -163,8 +163,7 @@ def act_delete(args):
 
 
 def act_adb(args):
-    """One adb shell command through Shizuku (rish). Read-only unless the
-    command itself changes something."""
+    """One adb shell command through Shizuku (rish)."""
     cmd = str(args.get("cmd") or "").strip()
     if not cmd:
         return {"error": "no cmd"}
@@ -175,18 +174,16 @@ def act_adb(args):
 
 def act_ui(args):
     """Dump the current screen's text and tappable elements via uiautomator."""
-    sh(["sh", RISH, "-c", "uiautomator dump /sdcard/ui.xml"], timeout=90,
-       env={"RISH_APPLICATION_ID": "com.termux"})
-    try:
-        txt = Path("/storage/emulated/0/ui.xml").read_text(encoding="utf-8", errors="replace")
-    except Exception as e:
-        return {"error": str(e)}
+    dump = sh(["sh", RISH, "-c", "uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1; cat /data/local/tmp/ui.xml"],
+              timeout=120, env={"RISH_APPLICATION_ID": "com.termux"})
+    if "<hierarchy" not in dump:
+        return {"error": "no dump", "out": dump[-500:]}
     import re
     out = []
-    for m in re.finditer(r'(?:text|content-desc)="([^"]+)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', txt):
+    for m in re.finditer(r'(?:text|content-desc)="([^"]+)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump):
         label, x1, y1, x2, y2 = m.group(1), *map(int, m.groups()[1:])
-        out.append({"t": label, "x": (x1 + x2) // 2, "y": (y1 + y2) // 2})
-    return {"count": len(out), "items": out[:120]}
+        out.append({"t": label.strip(), "x": (x1 + x2) // 2, "y": (y1 + y2) // 2})
+    return {"count": len(out), "items": out[:150]}
 
 
 ACTIONS = {
@@ -207,7 +204,6 @@ def load(path, default):
 
 
 def post(rec):
-    """Send one result record to the ntfy topic (JSON body, no auth)."""
     body = json.dumps(rec, ensure_ascii=False).encode("utf-8")
     for _ in range(2):
         try:
